@@ -1,0 +1,14 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/userdb
+    username: ${POSTGRES_USER:smartclaim}
+    password: ${POSTGRES_PASSWORD:smartclaim_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: false # flipped on in Phase 3 once V1__init.sql lands

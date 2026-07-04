@@ -1,0 +1,41 @@
+# Shared defaults inherited by every client service (Spring Cloud Config convention:
+# a file literally named application.yml applies to all apps; <app-name>.yml layers on top).
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka}
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+smartclaim:
+  jwt:
+    secret: ${JWT_SECRET:change_this_dev_only_secret_please_change_this_dev_only_secret}
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+
+spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BROKER:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      group-id: ${spring.application.name}
+    producer:
+      acks: all
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"

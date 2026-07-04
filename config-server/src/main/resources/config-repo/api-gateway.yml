@@ -1,0 +1,39 @@
+server:
+  port: 8080
+
+spring:
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**,/api/auth/**
+
+        - id: claim-service
+          uri: lb://claim-service
+          predicates:
+            - Path=/api/claims/**,/api/claim-categories/**,/api/dashboard/**
+
+        - id: document-service
+          uri: lb://document-service
+          predicates:
+            - Path=/api/documents/**
+
+        - id: ai-review-service
+          uri: lb://ai-review-service
+          predicates:
+            - Path=/api/ai-review/**,/api/review-rules/**
+
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+
+        - id: audit-service
+          uri: lb://audit-service
+          predicates:
+            - Path=/api/audit/**

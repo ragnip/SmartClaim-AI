@@ -1,0 +1,24 @@
+server:
+  port: 8084
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/aidb
+    username: ${POSTGRES_USER:smartclaim}
+    password: ${POSTGRES_PASSWORD:smartclaim_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: false # flipped on in Phase 3 once V1__init.sql lands
+
+smartclaim:
+  ai:
+    # "mock" needs no API key and returns deterministic, realistic sample output -
+    # keeps the whole platform demoable without any LLM credentials.
+    provider: ${AI_PROVIDER:mock} # mock | anthropic | openai
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    openai-api-key: ${OPENAI_API_KEY:}
+    confidence-threshold: ${AI_CONFIDENCE_THRESHOLD:0.65}
+    fraud-risk-threshold: ${AI_FRAUD_RISK_THRESHOLD:0.70}
