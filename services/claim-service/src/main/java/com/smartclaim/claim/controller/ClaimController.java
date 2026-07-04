@@ -4,6 +4,7 @@ import com.smartclaim.claim.dto.AssignClaimRequest;
 import com.smartclaim.claim.dto.ClaimDetailResponse;
 import com.smartclaim.claim.dto.ClaimResponse;
 import com.smartclaim.claim.dto.ClaimStatusHistoryResponse;
+import com.smartclaim.claim.dto.ClaimStatusView;
 import com.smartclaim.claim.dto.CreateClaimRequest;
 import com.smartclaim.claim.dto.DecisionRequest;
 import com.smartclaim.claim.entity.Claim;
@@ -74,10 +75,9 @@ public class ClaimController {
 
     @GetMapping("/api/claims/{id}/status")
     public ApiResponse<String> getStatus(@PathVariable UUID id, Authentication authentication) {
-        // TODO(Phase 6): serve this from Redis with a short TTL, invalidated on claim.status.updated
-        Claim claim = claimService.getById(id);
-        claimService.assertViewable(claim, authentication);
-        return ApiResponse.ok(claim.getStatus().name());
+        ClaimStatusView view = claimService.getCachedStatus(id);
+        claimService.assertViewable(view.customerId(), authentication);
+        return ApiResponse.ok(view.status());
     }
 
     @PatchMapping("/api/claims/{id}/assign")

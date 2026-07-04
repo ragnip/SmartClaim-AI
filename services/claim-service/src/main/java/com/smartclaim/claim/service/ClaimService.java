@@ -1,5 +1,7 @@
 package com.smartclaim.claim.service;
 
+import com.smartclaim.claim.config.RedisCacheConfig;
+import com.smartclaim.claim.dto.ClaimStatusView;
 import com.smartclaim.claim.dto.CreateClaimRequest;
 import com.smartclaim.claim.dto.DecisionRequest;
 import com.smartclaim.claim.entity.Claim;
@@ -14,6 +16,9 @@ import com.smartclaim.claim.repository.ClaimRepository;
 import com.smartclaim.claim.repository.ClaimStatusHistoryRepository;
 import com.smartclaim.claim.repository.ClaimUploadedDocumentRepository;
 import com.smartclaim.common.web.ResourceNotFoundException;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -42,17 +47,20 @@ public class ClaimService {
     private final ClaimStatusHistoryRepository statusHistoryRepository;
     private final ClaimUploadedDocumentRepository uploadedDocumentRepository;
     private final ClaimEventPublisher eventPublisher;
+    private final CacheManager cacheManager;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimCategoryRepository claimCategoryRepository,
                          ClaimStatusHistoryRepository statusHistoryRepository,
                          ClaimUploadedDocumentRepository uploadedDocumentRepository,
-                         ClaimEventPublisher eventPublisher) {
+                         ClaimEventPublisher eventPublisher,
+                         CacheManager cacheManager) {
         this.claimRepository = claimRepository;
         this.claimCategoryRepository = claimCategoryRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.uploadedDocumentRepository = uploadedDocumentRepository;
         this.eventPublisher = eventPublisher;
+        this.cacheManager = cacheManager;
     }
 
     @Transactional
@@ -173,6 +181,14 @@ public class ClaimService {
         }
     }
 
+    /** Backs GET /api/claims/{id}/status - cached so repeated polling never has to hit Postgres. */
+    @Cacheable(cacheNames = RedisCacheConfig.CLAIM_STATUS_CACHE, key = "#id")
+    @Transactional(readOnly = true)
+    public ClaimStatusView getCachedStatus(UUID id) {
+        Claim claim = getById(id);
+        return new ClaimStatusView(claim.getStatus().name(), claim.getCustomerId().toString());
+    }
+
     @Transactional(readOnly = true)
     public double avgProcessingTimeHours() {
         return claimRepository.findAll().stream()
@@ -184,7 +200,12 @@ public class ClaimService {
 
     /** Throws if the caller is neither the claim's owner nor a CLAIMS_ANALYST/MANAGER/ADMIN. */
     public void assertViewable(Claim claim, Authentication authentication) {
-        if (claim.getCustomerId().toString().equals(authentication.getName())) {
+        assertViewable(claim.getCustomerId().toString(), authentication);
+    }
+
+    /** Overload for callers that only have the cached ClaimStatusView, not a full Claim. */
+    public void assertViewable(String customerId, Authentication authentication) {
+        if (customerId.equals(authentication.getName())) {
             return;
         }
         boolean privileged = authentication.getAuthorities().stream()
@@ -195,13 +216,23 @@ public class ClaimService {
         }
     }
 
-    /** Central point for every status change after creation: persists, records history, and publishes claim.status.updated. */
+    /**
+     * Central point for every status change after creation: persists, records history, publishes
+     * claim.status.updated, and evicts the claim-status cache entry. Eviction is done directly via
+     * CacheManager (not @CacheEvict) because this method is called via self-invocation from within
+     * this same class, which bypasses Spring's proxy-based AOP interception entirely.
+     */
     private Claim transitionStatus(Claim claim, ClaimStatus newStatus, UUID actorId, String reason) {
         ClaimStatus previous = claim.getStatus();
         claim.setStatus(newStatus);
         Claim saved = claimRepository.save(claim);
         statusHistoryRepository.save(new ClaimStatusHistory(saved, previous, newStatus, actorId, reason));
         eventPublisher.publishClaimStatusUpdated(saved, previous, actorId);
+
+        Cache cache = cacheManager.getCache(RedisCacheConfig.CLAIM_STATUS_CACHE);
+        if (cache != null) {
+            cache.evict(saved.getId());
+        }
         return saved;
     }
 

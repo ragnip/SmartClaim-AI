@@ -1,9 +1,11 @@
 package com.smartclaim.claim.service;
 
+import com.smartclaim.claim.config.RedisCacheConfig;
 import com.smartclaim.claim.dto.ManagerDashboardSummaryResponse;
 import com.smartclaim.claim.entity.Claim;
 import com.smartclaim.claim.entity.ClaimStatus;
 import com.smartclaim.claim.repository.ClaimRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +30,9 @@ public class DashboardService {
         this.claimService = claimService;
     }
 
+    /** TTL-only invalidation (smartclaim.cache.dashboard-summary-ttl-seconds) - precise eviction on
+     * every claim change would be too chatty for an aggregate that's naturally a bit stale anyway. */
+    @Cacheable(cacheNames = RedisCacheConfig.DASHBOARD_SUMMARY_CACHE, key = "'manager'")
     @Transactional(readOnly = true)
     public ManagerDashboardSummaryResponse managerSummary() {
         List<Claim> claims = claimRepository.findAll();

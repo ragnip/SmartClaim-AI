@@ -38,7 +38,7 @@ and LLM API integration.
 - [x] **Phase 3** - PostgreSQL entities, repositories, services, REST APIs (Flyway migrations enabled, full reactor builds clean)
 - [x] **Phase 4** - Kafka event-driven workflows (producers/consumers wired for the full claim lifecycle; ai-review-service's consumer is a logging stub pending Phase 5)
 - [x] **Phase 5** - AI review service integration (mock/Anthropic/OpenAI behind one interface, schema validation, confidence threshold + rule fallback, cross-service context fetching)
-- [ ] **Phase 6** - Redis caching
+- [x] **Phase 6** - Redis caching (claim-status lookups + manager dashboard summary, both in claim-service)
 - [ ] **Phase 7** - Next.js frontend dashboards
 - [ ] **Phase 8** - Docker Compose local setup (already scaffolded; revisit once services have real logic)
 - [ ] **Phase 9** - Unit, integration, and end-to-end testing
@@ -131,6 +131,13 @@ smartclaim-ai-platform/
   rule-based `review_rules` instead of being trusted outright. A provider call
   that errors out is treated identically to a validation failure - both route
   to an honest "manual review" result rather than leaving the claim stuck.
+- **Why is claim-status cache eviction done via `CacheManager` instead of `@CacheEvict`?**
+  Because `transitionStatus()` (the method that actually changes status) is called via
+  self-invocation from other methods in the same class - which bypasses Spring's proxy-based AOP
+  entirely, so a `@CacheEvict` annotation on it would silently never fire. Calling `CacheManager`
+  directly sidesteps that pitfall. The dashboard summary cache, by contrast, uses plain
+  `@Cacheable` with a TTL only, since it's always called from outside the class (through the
+  proxy) and a slightly-stale aggregate is an acceptable tradeoff for not evicting on every claim change.
 - **Why doesn't the LLM decide which documents are missing?** Because
   claim-service already knows that deterministically (a set difference against
   its own required-documents list) - asking an LLM to redo a purely mechanical

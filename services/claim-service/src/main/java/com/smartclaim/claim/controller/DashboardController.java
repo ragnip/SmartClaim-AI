@@ -19,7 +19,6 @@ public class DashboardController {
     @GetMapping("/api/dashboard/manager/summary")
     @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
     public ApiResponse<ManagerDashboardSummaryResponse> managerSummary() {
-        // TODO(Phase 6): wrap with @Cacheable("dashboard-summary") once Redis is wired in
         return ApiResponse.ok(dashboardService.managerSummary());
     }
 }
