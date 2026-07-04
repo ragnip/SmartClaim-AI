@@ -8,7 +8,7 @@ target/
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
 
-# --- Node / Next.js (frontend, Phase 7) ---
+# --- Node / Next.js (frontend) ---
 frontend/node_modules/
 frontend/.next/
 frontend/out/

@@ -30,6 +30,7 @@ and LLM API integration.
 | audit-service | 8086 | Immutable audit trail of every domain event |
 | config-server | 8888 | Centralized config (Spring Cloud Config, native profile) |
 | discovery-server | 8761 | Eureka registry (local/docker-compose only; EKS uses native K8s DNS) |
+| frontend | 3000 | Next.js dashboards (Customer/Analyst/Manager/Admin) |
 
 ## Build roadmap
 
@@ -39,7 +40,7 @@ and LLM API integration.
 - [x] **Phase 4** - Kafka event-driven workflows (producers/consumers wired for the full claim lifecycle; ai-review-service's consumer is a logging stub pending Phase 5)
 - [x] **Phase 5** - AI review service integration (mock/Anthropic/OpenAI behind one interface, schema validation, confidence threshold + rule fallback, cross-service context fetching)
 - [x] **Phase 6** - Redis caching (claim-status lookups + manager dashboard summary, both in claim-service)
-- [ ] **Phase 7** - Next.js frontend dashboards
+- [x] **Phase 7** - Next.js frontend dashboards (Customer, Claims Analyst, Manager, Admin - JWT auth, role-based routing, full claim lifecycle UI)
 - [ ] **Phase 8** - Docker Compose local setup (already scaffolded; revisit once services have real logic)
 - [ ] **Phase 9** - Unit, integration, and end-to-end testing
 - [ ] **Phase 10** - Kubernetes, Helm, GitHub Actions, AWS deployment
@@ -49,7 +50,7 @@ and LLM API integration.
 
 - Java 17, Maven 3.9+
 - Docker Desktop
-- Node 20+ (once frontend lands in Phase 7)
+- Node 20+ (frontend)
 
 ## Local setup
 
@@ -60,11 +61,12 @@ Copy-Item .env.example .env   # fill in optional LLM API key; everything else ha
 # Build the whole multi-module reactor
 mvn -q -DskipTests package
 
-# Run everything (Postgres, Redis, Kafka, MinIO, config/discovery/gateway, all 6 services, Prometheus, Grafana)
+# Run everything (Postgres, Redis, Kafka, MinIO, config/discovery/gateway, all 6 services, frontend, Prometheus, Grafana)
 docker compose up --build
 ```
 
 Once up:
+- Frontend: http://localhost:3000
 - API Gateway: http://localhost:8080
 - Eureka dashboard: http://localhost:8761
 - Config Server: http://localhost:8888
@@ -78,6 +80,15 @@ Once up:
 docker compose up postgres redis kafka minio config-server discovery-server -d
 cd services/claim-service
 ..\..\mvnw spring-boot:run
+```
+
+### Running the frontend locally (outside Docker)
+
+```powershell
+cd frontend
+Copy-Item .env.local.example .env.local
+npm install
+npm run dev
 ```
 
 ## Repository layout
@@ -98,14 +109,18 @@ smartclaim-ai-platform/
 │   ├── ai-review-service/
 │   ├── notification-service/
 │   └── audit-service/
-├── frontend/              Next.js dashboards (Phase 7)
+├── frontend/              Next.js dashboards - App Router, TypeScript, Tailwind
+│   └── src/
+│       ├── app/           customer/, analyst/, manager/, admin/ route groups + login/register
+│       ├── components/    shared UI + claims/ subcomponents (info card, timeline, AI review card...)
+│       └── lib/           api client, JWT auth context, TS types mirroring backend DTOs
 ├── infra/
 │   ├── docker/            Postgres multi-database init script
 │   ├── prometheus/        Scrape config for every service's /actuator/prometheus
 │   ├── grafana/           Dashboards + provisioning (Phase 9)
 │   ├── k8s/               Kustomize base + dev/staging/prod overlays (Phase 10)
 │   └── helm/              Helm chart (Phase 10)
-├── docs/                  architecture.md, db-schema.md, kafka-events.md, api-list.md
+├── docs/                  architecture.md, db-schema.md, kafka-events.md, ai-workflow.md, api-list.md
 ├── .github/workflows/     CI: Maven reactor build+test, compose config validation
 └── docker-compose.yml
 ```
@@ -144,3 +159,15 @@ smartclaim-ai-platform/
   comparison would only add a chance of getting it wrong. `AiReviewOrchestrator`
   computes `missingDocuments` itself and only asks the AI for things that
   genuinely need language understanding (summary, fraud reasoning, classification).
+- **Why does the frontend's `NEXT_PUBLIC_API_BASE_URL` have to be a Docker build
+  ARG, not just a runtime ENV?** Next.js inlines every `NEXT_PUBLIC_*` variable
+  into the browser bundle at `next build` time - by the time the container is
+  running, it's baked in. It also has to point at `http://localhost:8080`
+  (the host), not an internal Docker service name, because the code that reads
+  it runs in the user's browser, not inside the Docker network.
+- **Why is the JWT stored in `localStorage` instead of an httpOnly cookie?**
+  Simplicity for a portfolio-scope SPA - it avoids needing Next.js middleware
+  to forward the token on every server-rendered request. The real tradeoff:
+  httpOnly cookies aren't readable by injected scripts, so they're the safer
+  choice against XSS in a production system; that'd be the first thing to
+  change before this went further than a demo.

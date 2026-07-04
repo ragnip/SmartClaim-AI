@@ -1,10 +1,7 @@
-version: "3.9"
-
 # SmartClaim AI Platform - full local stack.
 # Run: docker compose up --build
-# Business logic (entities, controllers, Kafka producers/consumers, AI calls) lands in
-# Phases 3-6; this compose file already wires every service's plumbing (config, discovery,
-# datasource, broker, cache, storage) end to end.
+# Frontend calls the gateway from the browser (http://localhost:8080), not the Docker network -
+# see frontend/Dockerfile for why NEXT_PUBLIC_API_BASE_URL has to be a build arg.
 
 services:
   postgres:
@@ -271,6 +268,17 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change_this_dev_only_secret_please_change_this_dev_only_secret}
     ports:
       - "8086:8086"
+    networks: [smartclaim-net]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}
+    container_name: smartclaim-frontend
+    depends_on: [api-gateway]
+    ports:
+      - "3000:3000"
     networks: [smartclaim-net]
 
   prometheus:
