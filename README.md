@@ -14,6 +14,7 @@ and LLM API integration.
 - [Architecture](docs/architecture.md)
 - [Database schema](docs/db-schema.md)
 - [Kafka event flow](docs/kafka-events.md)
+- [AI review workflow](docs/ai-workflow.md)
 - [API list](docs/api-list.md)
 
 ## Services
@@ -36,7 +37,7 @@ and LLM API integration.
 - [x] **Phase 2** - Spring Boot microservices setup (this scaffold: parent POM, config/discovery/gateway, bootable service skeletons, JWT wiring, Docker Compose, CI)
 - [x] **Phase 3** - PostgreSQL entities, repositories, services, REST APIs (Flyway migrations enabled, full reactor builds clean)
 - [x] **Phase 4** - Kafka event-driven workflows (producers/consumers wired for the full claim lifecycle; ai-review-service's consumer is a logging stub pending Phase 5)
-- [ ] **Phase 5** - AI review service integration (LLM + mock fallback + schema validation)
+- [x] **Phase 5** - AI review service integration (mock/Anthropic/OpenAI behind one interface, schema validation, confidence threshold + rule fallback, cross-service context fetching)
 - [ ] **Phase 6** - Redis caching
 - [ ] **Phase 7** - Next.js frontend dashboards
 - [ ] **Phase 8** - Docker Compose local setup (already scaffolded; revisit once services have real logic)
@@ -127,4 +128,12 @@ smartclaim-ai-platform/
 - **How does the AI service stay safe against untrusted LLM output?** Every
   response is checked against a JSON schema and a confidence threshold before
   it's persisted or acted on; below-threshold responses fall back to
-  rule-based `review_rules` instead of being trusted outright (Phase 5).
+  rule-based `review_rules` instead of being trusted outright. A provider call
+  that errors out is treated identically to a validation failure - both route
+  to an honest "manual review" result rather than leaving the claim stuck.
+- **Why doesn't the LLM decide which documents are missing?** Because
+  claim-service already knows that deterministically (a set difference against
+  its own required-documents list) - asking an LLM to redo a purely mechanical
+  comparison would only add a chance of getting it wrong. `AiReviewOrchestrator`
+  computes `missingDocuments` itself and only asks the AI for things that
+  genuinely need language understanding (summary, fraud reasoning, classification).

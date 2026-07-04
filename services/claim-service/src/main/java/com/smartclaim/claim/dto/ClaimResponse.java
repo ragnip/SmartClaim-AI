@@ -4,6 +4,7 @@ import com.smartclaim.claim.entity.Claim;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 public record ClaimResponse(
         String id,
@@ -12,6 +13,7 @@ public record ClaimResponse(
         String customerId,
         String categoryId,
         String categoryName,
+        List<String> requiredDocuments,
         String description,
         BigDecimal claimAmount,
         String status,
@@ -28,6 +30,7 @@ public record ClaimResponse(
                 claim.getCustomerId().toString(),
                 claim.getCategory().getId().toString(),
                 claim.getCategory().getName(),
+                claim.getCategory().getRequiredDocuments(),
                 claim.getDescription(),
                 claim.getClaimAmount(),
                 claim.getStatus().name(),

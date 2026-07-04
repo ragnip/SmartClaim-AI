@@ -20,9 +20,9 @@ per-listener default-type mapping needed.
 | `claim.created` | claim-service | audit-service | `ClaimCreatedEvent` | wired (Phase 4) |
 | `document.uploaded` | document-service | claim-service, audit-service | `DocumentUploadedEvent` | wired (Phase 4) |
 | `claim.validated` | claim-service | audit-service | `ClaimValidatedEvent` | wired (Phase 4) |
-| `ai.review.requested` | claim-service | ai-review-service | `AiReviewRequestedEvent` | wired (Phase 4); consumer is a logging stub until Phase 5 |
-| `ai.review.completed` | ai-review-service | claim-service, audit-service | `AiReviewCompletedEvent` | consumers wired (Phase 4); producer lands in Phase 5 |
-| `fraud.review.required` | ai-review-service | *(none yet)* | `FraudReviewRequiredEvent` | deferred - needs an analyst-assignment-aware recipient before notification-service can act on it |
+| `ai.review.requested` | claim-service | ai-review-service | `AiReviewRequestedEvent` | wired (Phase 5) - runs the full AI pipeline, see docs/ai-workflow.md |
+| `ai.review.completed` | ai-review-service | claim-service, audit-service | `AiReviewCompletedEvent` | wired (Phase 5) |
+| `fraud.review.required` | ai-review-service | *(none yet)* | `FraudReviewRequiredEvent` | published (Phase 5) but not yet consumed - needs an analyst-assignment-aware recipient before notification-service can act on it |
 | `claim.approved` / `claim.rejected` | claim-service | audit-service, notification-service | `ClaimDecisionEvent` (decision field picks the topic) | wired (Phase 4) |
 | `claim.status.updated` | claim-service | audit-service, notification-service | `ClaimStatusUpdatedEvent` | wired (Phase 4) |
 | `audit.event.created` | *(none yet)* | reserved for future downstream analytics | `AuditEventCreatedEvent` | not published - nothing consumes it yet |
@@ -48,10 +48,10 @@ standard event-driven-microservices denormalization pattern.
    claim-service transitions `DOCUMENTS_PENDING -> VALIDATED` -> publishes `claim.validated`,
    then immediately `VALIDATED -> PENDING_AI_REVIEW` -> publishes `ai.review.requested` (trigger=`AUTO_VALIDATION`).
    An analyst can also manually re-trigger this via `POST /api/claims/{id}/ai-review/retrigger` (trigger=`MANUAL_RETRIGGER`).
-4. **(Phase 5)** ai-review-service calls the LLM (or mock), validates the JSON response against
-   the expected schema and confidence threshold, applies `review_rules` fallback if confidence is
-   low, persists the result -> `ai.review.completed` (+ `fraud.review.required` if the risk score
-   exceeds threshold). Today this listener only logs receipt of `ai.review.requested`.
+4. ai-review-service calls the configured provider (mock/Anthropic/OpenAI), validates the JSON
+   response against the expected schema and confidence threshold, applies `review_rules` fallback
+   if confidence is low, persists the result -> `ai.review.completed` (+ `fraud.review.required`
+   if the risk score exceeds threshold). See `docs/ai-workflow.md` for the full pipeline.
 5. claim-service consumes `ai.review.completed` -> `PENDING_AI_REVIEW -> PENDING_ANALYST_REVIEW` -> publishes `claim.status.updated`
 6. Analyst approves/rejects via REST -> `claim.approved`/`claim.rejected` + `claim.status.updated`
 7. audit-service consumes every event above -> durable `audit_events` row per event, keyed by claimId
