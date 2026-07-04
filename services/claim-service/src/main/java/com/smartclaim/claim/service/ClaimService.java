@@ -6,10 +6,13 @@ import com.smartclaim.claim.entity.Claim;
 import com.smartclaim.claim.entity.ClaimCategory;
 import com.smartclaim.claim.entity.ClaimStatus;
 import com.smartclaim.claim.entity.ClaimStatusHistory;
+import com.smartclaim.claim.entity.ClaimUploadedDocument;
+import com.smartclaim.claim.event.ClaimEventPublisher;
 import com.smartclaim.claim.exception.InvalidClaimStatusTransitionException;
 import com.smartclaim.claim.repository.ClaimCategoryRepository;
 import com.smartclaim.claim.repository.ClaimRepository;
 import com.smartclaim.claim.repository.ClaimStatusHistoryRepository;
+import com.smartclaim.claim.repository.ClaimUploadedDocumentRepository;
 import com.smartclaim.common.web.ResourceNotFoundException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
@@ -24,22 +27,32 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 @Service
 public class ClaimService {
 
     private static final Set<String> PRIVILEGED_ROLES = Set.of("ROLE_CLAIMS_ANALYST", "ROLE_MANAGER", "ROLE_ADMIN");
 
+    /** Used as changedBy for transitions triggered by a Kafka consumer rather than an authenticated request. */
+    public static final UUID SYSTEM_ACTOR_ID = new UUID(0L, 0L);
+
     private final ClaimRepository claimRepository;
     private final ClaimCategoryRepository claimCategoryRepository;
     private final ClaimStatusHistoryRepository statusHistoryRepository;
+    private final ClaimUploadedDocumentRepository uploadedDocumentRepository;
+    private final ClaimEventPublisher eventPublisher;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimCategoryRepository claimCategoryRepository,
-                         ClaimStatusHistoryRepository statusHistoryRepository) {
+                         ClaimStatusHistoryRepository statusHistoryRepository,
+                         ClaimUploadedDocumentRepository uploadedDocumentRepository,
+                         ClaimEventPublisher eventPublisher) {
         this.claimRepository = claimRepository;
         this.claimCategoryRepository = claimCategoryRepository;
         this.statusHistoryRepository = statusHistoryRepository;
+        this.uploadedDocumentRepository = uploadedDocumentRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -56,9 +69,8 @@ public class ClaimService {
                 request.claimAmount()
         );
         Claim saved = claimRepository.save(claim);
-        recordStatusChange(saved, null, ClaimStatus.SUBMITTED, customerId, "Claim submitted by customer");
-
-        // TODO(Phase 4): publish claim.created to Kafka here (see docs/kafka-events.md)
+        statusHistoryRepository.save(new ClaimStatusHistory(saved, null, ClaimStatus.SUBMITTED, customerId, "Claim submitted by customer"));
+        eventPublisher.publishClaimCreated(saved);
         return saved;
     }
 
@@ -102,27 +114,63 @@ public class ClaimService {
                     "Claim " + claim.getClaimNumber() + " is already " + claim.getStatus() + " and cannot be changed further");
         }
 
-        ClaimStatus previousStatus = claim.getStatus();
         ClaimStatus newStatus = ClaimStatus.valueOf(request.decision());
-        claim.setStatus(newStatus);
-        Claim saved = claimRepository.save(claim);
-        recordStatusChange(saved, previousStatus, newStatus, actorId, request.reason());
-
-        // TODO(Phase 4): publish claim.approved/claim.rejected + claim.status.updated to Kafka here
+        Claim saved = transitionStatus(claim, newStatus, actorId, request.reason());
+        if (newStatus == ClaimStatus.APPROVED || newStatus == ClaimStatus.REJECTED) {
+            eventPublisher.publishClaimDecision(saved, actorId, request.reason());
+        }
         return saved;
     }
 
     @Transactional
     public Claim retriggerAiReview(UUID claimId, UUID actorId) {
         Claim claim = getById(claimId);
-        ClaimStatus previousStatus = claim.getStatus();
-        claim.setStatus(ClaimStatus.PENDING_AI_REVIEW);
-        Claim saved = claimRepository.save(claim);
-        recordStatusChange(saved, previousStatus, ClaimStatus.PENDING_AI_REVIEW, actorId,
-                "Analyst manually re-triggered AI review");
-
-        // TODO(Phase 4): publish ai.review.requested (triggerReason=MANUAL_RETRIGGER) to Kafka here
+        Claim saved = transitionStatus(claim, ClaimStatus.PENDING_AI_REVIEW, actorId, "Analyst manually re-triggered AI review");
+        eventPublisher.publishAiReviewRequested(saved, "MANUAL_RETRIGGER");
         return saved;
+    }
+
+    /**
+     * Consumes document.uploaded (via DocumentUploadedListener): records the upload in the local
+     * projection, and when every document type the claim's category requires has been seen,
+     * automatically validates the claim and kicks off AI review - no synchronous call to
+     * document-service or ai-review-service needed.
+     */
+    @Transactional
+    public void handleDocumentUploaded(UUID claimId, String documentType) {
+        Claim claim = getById(claimId);
+        uploadedDocumentRepository.save(new ClaimUploadedDocument(claimId, documentType));
+
+        if (claim.getStatus() == ClaimStatus.SUBMITTED) {
+            claim = transitionStatus(claim, ClaimStatus.DOCUMENTS_PENDING, SYSTEM_ACTOR_ID, "First document received");
+        }
+
+        if (claim.getStatus() != ClaimStatus.DOCUMENTS_PENDING) {
+            return;
+        }
+
+        Set<String> uploadedTypes = uploadedDocumentRepository.findByClaimId(claimId).stream()
+                .map(ClaimUploadedDocument::getDocumentType)
+                .collect(Collectors.toSet());
+
+        if (!uploadedTypes.containsAll(claim.getCategory().getRequiredDocuments())) {
+            return;
+        }
+
+        claim = transitionStatus(claim, ClaimStatus.VALIDATED, SYSTEM_ACTOR_ID, "All required documents received");
+        eventPublisher.publishClaimValidated(claim);
+
+        claim = transitionStatus(claim, ClaimStatus.PENDING_AI_REVIEW, SYSTEM_ACTOR_ID, "Auto-triggering AI review");
+        eventPublisher.publishAiReviewRequested(claim, "AUTO_VALIDATION");
+    }
+
+    /** Consumes ai.review.completed (via AiReviewCompletedListener). */
+    @Transactional
+    public void handleAiReviewCompleted(UUID claimId) {
+        Claim claim = getById(claimId);
+        if (claim.getStatus() == ClaimStatus.PENDING_AI_REVIEW) {
+            transitionStatus(claim, ClaimStatus.PENDING_ANALYST_REVIEW, SYSTEM_ACTOR_ID, "AI analysis completed");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -147,8 +195,14 @@ public class ClaimService {
         }
     }
 
-    private void recordStatusChange(Claim claim, ClaimStatus previous, ClaimStatus next, UUID actorId, String reason) {
-        statusHistoryRepository.save(new ClaimStatusHistory(claim, previous, next, actorId, reason));
+    /** Central point for every status change after creation: persists, records history, and publishes claim.status.updated. */
+    private Claim transitionStatus(Claim claim, ClaimStatus newStatus, UUID actorId, String reason) {
+        ClaimStatus previous = claim.getStatus();
+        claim.setStatus(newStatus);
+        Claim saved = claimRepository.save(claim);
+        statusHistoryRepository.save(new ClaimStatusHistory(saved, previous, newStatus, actorId, reason));
+        eventPublisher.publishClaimStatusUpdated(saved, previous, actorId);
+        return saved;
     }
 
     private String generateClaimNumber() {

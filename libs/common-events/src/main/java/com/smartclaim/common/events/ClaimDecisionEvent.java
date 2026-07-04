@@ -12,6 +12,7 @@ public record ClaimDecisionEvent(
         String decision,
         String decidedBy,
         String reason,
+        String customerId,
         Instant occurredAt
 ) {
 }

@@ -14,11 +14,16 @@ user_roles       user_id FK, role_id FK   (composite PK)
 
 ## claimdb (claim-service)
 ```
-claim_categories      id PK, name, required_documents JSONB, created_at
-claims                id PK, claim_number UNIQUE, policy_number, customer_id, category_id FK,
-                      description, claim_amount, status, assigned_analyst_id, created_at, updated_at
-claim_status_history  id PK, claim_id FK, previous_status, new_status, changed_by, reason, created_at
+claim_categories             id PK, name, required_documents JSONB, created_at
+claims                       id PK, claim_number UNIQUE, policy_number, customer_id, category_id FK,
+                             description, claim_amount, status, assigned_analyst_id, created_at, updated_at
+claim_status_history         id PK, claim_id FK, previous_status, new_status, changed_by, reason, created_at
+claim_uploaded_document_types id PK, claim_id FK, document_type, uploaded_at
 ```
+`claim_uploaded_document_types` (added in Phase 4) is a local read-model projection built purely
+from `document.uploaded` Kafka events - not a source of truth (document-service owns the real
+document records) - so claim-service can decide when a claim is validated without a synchronous
+cross-service call.
 `status`: `SUBMITTED -> DOCUMENTS_PENDING -> VALIDATED -> PENDING_AI_REVIEW -> PENDING_ANALYST_REVIEW -> APPROVED | REJECTED | INFO_REQUESTED`
 
 ## documentdb (document-service)

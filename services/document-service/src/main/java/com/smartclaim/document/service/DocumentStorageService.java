@@ -4,6 +4,7 @@ import com.smartclaim.common.web.ResourceNotFoundException;
 import com.smartclaim.document.config.StorageProperties;
 import com.smartclaim.document.entity.ClaimDocument;
 import com.smartclaim.document.entity.DocumentType;
+import com.smartclaim.document.event.DocumentEventPublisher;
 import com.smartclaim.document.repository.ClaimDocumentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,14 +33,17 @@ public class DocumentStorageService {
     private final S3Presigner s3Presigner;
     private final StorageProperties storageProperties;
     private final ClaimDocumentRepository claimDocumentRepository;
+    private final DocumentEventPublisher eventPublisher;
 
     public DocumentStorageService(S3Client s3Client, S3Presigner s3Presigner,
                                    StorageProperties storageProperties,
-                                   ClaimDocumentRepository claimDocumentRepository) {
+                                   ClaimDocumentRepository claimDocumentRepository,
+                                   DocumentEventPublisher eventPublisher) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.storageProperties = storageProperties;
         this.claimDocumentRepository = claimDocumentRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -64,8 +68,7 @@ public class DocumentStorageService {
                 file.getOriginalFilename(), file.getContentType(), file.getSize(), uploadedBy
         );
         ClaimDocument saved = claimDocumentRepository.save(document);
-
-        // TODO(Phase 4): publish document.uploaded to Kafka here (see docs/kafka-events.md)
+        eventPublisher.publishDocumentUploaded(saved);
         return saved;
     }
 

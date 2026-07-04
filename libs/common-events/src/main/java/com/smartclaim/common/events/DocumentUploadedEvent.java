@@ -8,6 +8,7 @@ public record DocumentUploadedEvent(
         String documentId,
         String documentType,
         String s3Key,
+        String uploadedBy,
         Instant occurredAt
 ) {
 }

@@ -1,5 +1,7 @@
 package com.smartclaim.notification.service;
 
+import com.smartclaim.common.events.ClaimDecisionEvent;
+import com.smartclaim.common.events.ClaimStatusUpdatedEvent;
 import com.smartclaim.notification.dto.RequestDocumentsRequest;
 import com.smartclaim.notification.entity.Notification;
 import com.smartclaim.notification.entity.NotificationChannel;
@@ -25,10 +27,10 @@ public class NotificationService {
     }
 
     /**
-     * Creates and immediately marks-sent an IN_APP notification. Real email/SMS delivery
-     * (and the automatic notifications driven by claim.status.updated etc.) land in Phase 4
-     * once the Kafka consumers exist; this endpoint covers the analyst's ad-hoc
-     * "request missing documents" action today.
+     * Creates and immediately marks-sent an IN_APP notification. Real email/SMS delivery is a
+     * future enhancement; this endpoint covers the analyst's ad-hoc "request missing documents"
+     * action, which is a direct synchronous write rather than a Kafka round-trip since it has a
+     * single, already-known recipient.
      */
     @Transactional
     public Notification requestDocuments(RequestDocumentsRequest request) {
@@ -41,5 +43,33 @@ public class NotificationService {
         );
         notification.markSent();
         return notificationRepository.save(notification);
+    }
+
+    @Transactional
+    public void notifyStatusChange(ClaimStatusUpdatedEvent event) {
+        Notification notification = new Notification(
+                UUID.fromString(event.customerId()),
+                UUID.fromString(event.claimId()),
+                NotificationChannel.IN_APP,
+                "Claim status updated",
+                "Your claim status changed from " + event.previousStatus() + " to " + event.newStatus()
+        );
+        notification.markSent();
+        notificationRepository.save(notification);
+    }
+
+    @Transactional
+    public void notifyDecision(ClaimDecisionEvent event) {
+        String message = "Your claim was " + event.decision()
+                + (event.reason() == null || event.reason().isBlank() ? "" : ": " + event.reason());
+        Notification notification = new Notification(
+                UUID.fromString(event.customerId()),
+                UUID.fromString(event.claimId()),
+                NotificationChannel.IN_APP,
+                "Claim decision",
+                message
+        );
+        notification.markSent();
+        notificationRepository.save(notification);
     }
 }

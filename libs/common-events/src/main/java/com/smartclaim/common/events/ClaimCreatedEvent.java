@@ -8,7 +8,7 @@ public record ClaimCreatedEvent(
         String claimId,
         String claimNumber,
         String customerId,
-        Long categoryId,
+        String categoryId,
         BigDecimal claimAmount,
         Instant occurredAt
 ) {
