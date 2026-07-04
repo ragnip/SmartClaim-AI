@@ -8,10 +8,10 @@ spring:
     password: ${POSTGRES_PASSWORD:smartclaim_dev_password}
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     open-in-view: false
   flyway:
-    enabled: false # flipped on in Phase 3 once V1__init.sql lands
+    enabled: true
   servlet:
     multipart:
       max-file-size: 20MB

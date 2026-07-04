@@ -34,7 +34,7 @@ and LLM API integration.
 
 - [x] **Phase 1** - Architecture, repo structure, database schema, API design
 - [x] **Phase 2** - Spring Boot microservices setup (this scaffold: parent POM, config/discovery/gateway, bootable service skeletons, JWT wiring, Docker Compose, CI)
-- [ ] **Phase 3** - PostgreSQL entities, repositories, services, REST APIs
+- [x] **Phase 3** - PostgreSQL entities, repositories, services, REST APIs (Flyway migrations enabled, full reactor builds clean)
 - [ ] **Phase 4** - Kafka event-driven workflows
 - [ ] **Phase 5** - AI review service integration (LLM + mock fallback + schema validation)
 - [ ] **Phase 6** - Redis caching

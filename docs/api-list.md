@@ -25,16 +25,21 @@ Endpoints are planned/implemented across Phases 3-6; this is the target surface.
 | PATCH | `/api/claims/{id}/assign` | MANAGER, ADMIN | Assign to analyst |
 | PATCH | `/api/claims/{id}/decision` | ANALYST, MANAGER | Approve/reject/request-info |
 | POST | `/api/claims/{id}/ai-review/retrigger` | ANALYST, MANAGER | Manually re-request AI review |
-| GET/POST/PUT | `/api/claim-categories` | ADMIN | Manage categories + required-document rules |
+| GET | `/api/claim-categories` | any authenticated | List categories (CUSTOMER needs this to pick one when submitting a claim) |
+| POST/PUT | `/api/claim-categories` | ADMIN | Manage categories + required-document rules |
 | GET | `/api/dashboard/manager/summary` | MANAGER, ADMIN | Volume, avg processing time, approval/rejection & fraud-risk trends, analyst workload |
 | GET | `/api/dashboard/admin/summary` | ADMIN | User/role counts, category/rule config summary |
 
 ## document-service - `/api/documents`
 | Method | Path | Role | Description |
 |---|---|---|---|
-| POST | `/api/documents/claims/{claimId}` | owner or ANALYST+ | Upload (multipart -> S3/MinIO) |
-| GET | `/api/documents/claims/{claimId}` | owner or ANALYST+ | List metadata |
-| GET | `/api/documents/{id}/download-url` | owner or ANALYST+ | Pre-signed S3 URL |
+| POST | `/api/documents/claims/{claimId}` | CUSTOMER, ANALYST+ | Upload (multipart -> S3/MinIO) |
+| GET | `/api/documents/claims/{claimId}` | any authenticated | List metadata |
+| GET | `/api/documents/{id}/download-url` | any authenticated | Pre-signed S3 URL (15 min TTL) |
+
+> Role-based only for now: verifying the caller actually owns `claimId` requires a
+> service-to-service call to claim-service (or an event-carried denormalized copy of
+> ownership), which is deferred to a later phase.
 
 ## ai-review-service - `/api/ai-review`, `/api/review-rules`
 | Method | Path | Role | Description |
