@@ -10,7 +10,7 @@
 # .github/workflows/cd.yml and docs/deployment.md. Never commit real endpoint values here.)
 
 global:
-  imageRegistry: "ghcr.io/OWNER"
+  imageRegistry: "ghcr.io/ragnip"
 
 ingress:
   className: alb

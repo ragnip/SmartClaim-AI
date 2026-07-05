@@ -3,7 +3,7 @@
 
 global:
   namespace: smartclaim
-  # If set (e.g. "ghcr.io/OWNER"), images resolve to <imageRegistry>/smartclaim-<service>:<imageTag>.
+  # If set (e.g. "ghcr.io/ragnip"), images resolve to <imageRegistry>/smartclaim-<service>:<imageTag>.
   # Left empty, they resolve to the same tags `docker compose build` produces locally.
   imageRegistry: ""
   imageTag: latest

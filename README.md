@@ -1,7 +1,6 @@
 # SmartClaim AI Platform
 
-<!-- Replace OWNER once this is pushed to your own GitHub account/org. -->
-[![CI](https://github.com/OWNER/smartclaim-ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/smartclaim-ai-platform/actions/workflows/ci.yml)
+[![CI](https://github.com/ragnip/SmartClaim-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/ragnip/SmartClaim-AI/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 AI-powered insurance claims processing platform built as a Java/Spring Boot

@@ -13,25 +13,25 @@ resources:
 # ever committing a specific git-sha tag (see .github/workflows/cd.yml).
 images:
   - name: smartclaim/config-server
-    newName: ghcr.io/OWNER/smartclaim-config-server
+    newName: ghcr.io/ragnip/smartclaim-config-server
   - name: smartclaim/discovery-server
-    newName: ghcr.io/OWNER/smartclaim-discovery-server
+    newName: ghcr.io/ragnip/smartclaim-discovery-server
   - name: smartclaim/api-gateway
-    newName: ghcr.io/OWNER/smartclaim-api-gateway
+    newName: ghcr.io/ragnip/smartclaim-api-gateway
   - name: smartclaim/user-service
-    newName: ghcr.io/OWNER/smartclaim-user-service
+    newName: ghcr.io/ragnip/smartclaim-user-service
   - name: smartclaim/claim-service
-    newName: ghcr.io/OWNER/smartclaim-claim-service
+    newName: ghcr.io/ragnip/smartclaim-claim-service
   - name: smartclaim/document-service
-    newName: ghcr.io/OWNER/smartclaim-document-service
+    newName: ghcr.io/ragnip/smartclaim-document-service
   - name: smartclaim/ai-review-service
-    newName: ghcr.io/OWNER/smartclaim-ai-review-service
+    newName: ghcr.io/ragnip/smartclaim-ai-review-service
   - name: smartclaim/notification-service
-    newName: ghcr.io/OWNER/smartclaim-notification-service
+    newName: ghcr.io/ragnip/smartclaim-notification-service
   - name: smartclaim/audit-service
-    newName: ghcr.io/OWNER/smartclaim-audit-service
+    newName: ghcr.io/ragnip/smartclaim-audit-service
   - name: smartclaim/frontend
-    newName: ghcr.io/OWNER/smartclaim-frontend
+    newName: ghcr.io/ragnip/smartclaim-frontend
 
 patches:
   - patch: |-
