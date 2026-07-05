@@ -45,7 +45,6 @@ capturing them requires state (logged-in sessions, seeded claims) this repo does
 - [API list](docs/api-list.md)
 - [Testing strategy](docs/testing.md)
 - [Deployment: Kubernetes, Helm, CI/CD, AWS](docs/deployment.md)
-- [Resume bullets](docs/resume-bullets.md) (for the person who built this, not the reviewer)
 
 ## Services
 
@@ -74,7 +73,7 @@ capturing them requires state (logged-in sessions, seeded claims) this repo does
 - [x] **Phase 8** - Docker Compose local setup (validated: `docker compose config` clean, frontend image builds end to end)
 - [x] **Phase 9** - Unit (JUnit5/Mockito), integration (Testcontainers), and E2E (Playwright) testing - see [docs/testing.md](docs/testing.md)
 - [x] **Phase 10** - Kubernetes (Kustomize base + dev/staging/prod overlays), Helm chart, GitHub Actions CD, AWS Terraform (VPC/EKS/Aurora/ElastiCache/MSK/S3/IRSA) - see [docs/deployment.md](docs/deployment.md)
-- [x] **Phase 11** - README polish, Mermaid architecture/ER/sequence diagrams, real screenshots, [resume bullets](docs/resume-bullets.md)
+- [x] **Phase 11** - README polish, Mermaid architecture/ER/sequence diagrams, real screenshots
 
 ## Prerequisites
 
