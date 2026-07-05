@@ -4,42 +4,51 @@ SmartClaim AI is an event-driven microservices platform on Spring Boot 3 / Java 
 Kafka as the async backbone, schema-per-service PostgreSQL, Redis for hot-path reads, and
 S3-compatible storage for documents.
 
-```
-                                   Next.js Frontend
-                                   (Customer/Analyst/Manager/Admin)
-                                               |
-                                          HTTPS (JWT)
-                                               v
-                                    API Gateway (Spring Cloud Gateway)
-                                    - validates JWT at the edge
-                                    - routes by path to backing services
-                     ------------------+-------------+----------------
-                     v                 v             v                v
-              user-service      claim-service  document-service   (others via gateway)
-              auth, RBAC        CRUD, status   upload -> S3
-                     |                 |             |
-                 userdb (PG)      claimdb (PG)   documentdb (PG) + S3/MinIO
-                                       |
-                                       | publishes/consumes
-                                       v
-                        -----------------------------------------
-                                        Kafka
-                         claim.created . document.uploaded
-                         claim.validated . ai.review.requested
-                         ai.review.completed . fraud.review.*
-                         claim.approved/rejected . status.updated
-                         audit.event.created . notification.*
-                        -----------------------------------------
-                            v           v            v
-                   ai-review-service  audit-service  notification-service
-                   OpenAI/Claude +    (append-only)
-                   validation
-                       aidb (PG)     auditdb (PG)   notificationdb (PG)
+```mermaid
+flowchart TB
+    FE["Next.js Frontend<br/>Customer / Analyst / Manager / Admin"]
+    FE -->|"HTTPS + JWT"| GW
 
-  Cross-cutting: Redis (claim-status + dashboard cache)
-                 Config Server (Spring Cloud Config, native profile)
-                 Discovery: Eureka locally -> native K8s DNS on EKS (Phase 10)
-                 Observability: Micrometer -> Prometheus -> Grafana; CloudWatch in AWS
+    subgraph edge["Edge"]
+        GW["API Gateway<br/>JWT validation + routing"]
+    end
+
+    subgraph services["Spring Boot Microservices"]
+        US["user-service<br/>auth, RBAC"]
+        CS["claim-service<br/>CRUD, status, risk, Redis cache"]
+        DS["document-service<br/>upload"]
+        AI["ai-review-service<br/>LLM + mock, validation"]
+        NS["notification-service"]
+        AU["audit-service<br/>append-only"]
+    end
+
+    GW --> US & CS & DS & AI & NS & AU
+
+    K{{"Kafka<br/>claim.*, document.uploaded,<br/>ai.review.*, fraud.review.*"}}
+    CS <-->|"produces + consumes"| K
+    DS -->|"document.uploaded"| K
+    AI <-->|"ai.review.*"| K
+    NS -->|"consumes"| K
+    AU -->|"consumes everything"| K
+
+    PG[("PostgreSQL<br/>schema per service")]
+    Redis[("Redis")]
+    S3[("S3 / MinIO")]
+
+    US --> PG
+    CS --> PG
+    CS --> Redis
+    DS --> PG
+    DS --> S3
+    AI --> PG
+    NS --> PG
+    AU --> PG
+
+    CFG["Config Server"] -.-> services
+    DISC["Discovery Server (Eureka)<br/>local only - native K8s DNS on EKS"] -.-> services
+
+    Prom["Prometheus"] -.->|scrapes /actuator/prometheus| services
+    Prom --> Graf["Grafana"]
 ```
 
 ## Key decisions

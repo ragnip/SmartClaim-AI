@@ -3,7 +3,62 @@
 Each service owns and migrates its own database independently via Flyway
 (`services/<service>/src/main/resources/db/migration`). All 6 databases run on
 a single Postgres instance locally (see `infra/docker/postgres-init/init-databases.sh`);
-in AWS each maps to its own RDS/Aurora instance or cluster.
+in AWS each maps to its own database inside one Aurora PostgreSQL cluster (see
+`infra/terraform/rds.tf`).
+
+## claimdb - the central schema
+
+```mermaid
+erDiagram
+    CLAIM_CATEGORIES ||--o{ CLAIMS : categorizes
+    CLAIMS ||--o{ CLAIM_STATUS_HISTORY : "has history"
+    CLAIMS ||--o{ CLAIM_UPLOADED_DOCUMENT_TYPES : "tracks uploads for"
+
+    CLAIM_CATEGORIES {
+        uuid id PK
+        string name
+        jsonb required_documents
+        timestamp created_at
+    }
+    CLAIMS {
+        uuid id PK
+        string claim_number UK
+        string policy_number
+        uuid customer_id "user-service FK (no cross-DB FK)"
+        uuid category_id FK
+        text description
+        numeric claim_amount
+        string status
+        uuid assigned_analyst_id
+        timestamp created_at
+        timestamp updated_at
+    }
+    CLAIM_STATUS_HISTORY {
+        uuid id PK
+        uuid claim_id FK
+        string previous_status
+        string new_status
+        uuid changed_by
+        text reason
+        timestamp created_at
+    }
+    CLAIM_UPLOADED_DOCUMENT_TYPES {
+        uuid id PK
+        uuid claim_id FK
+        string document_type
+        timestamp uploaded_at
+    }
+```
+
+`claim_uploaded_document_types` is a local read-model projection built purely from
+`document.uploaded` Kafka events (see `docs/kafka-events.md`) - not a source of truth
+(document-service owns the real document records) - so claim-service can decide when a claim
+is validated without a synchronous cross-service call.
+
+`claims.status`: `SUBMITTED -> DOCUMENTS_PENDING -> VALIDATED -> PENDING_AI_REVIEW -> PENDING_ANALYST_REVIEW -> APPROVED | REJECTED | INFO_REQUESTED`
+
+The other five databases are simpler (no intra-database foreign keys beyond a straightforward
+join table), so they're listed as plain column lists below rather than diagrammed.
 
 ## userdb (user-service)
 ```
@@ -11,20 +66,6 @@ roles            id PK, name UNIQUE (CUSTOMER, CLAIMS_ANALYST, MANAGER, ADMIN)
 users            id PK, email UNIQUE, password_hash, full_name, phone, is_active, created_at, updated_at
 user_roles       user_id FK, role_id FK   (composite PK)
 ```
-
-## claimdb (claim-service)
-```
-claim_categories             id PK, name, required_documents JSONB, created_at
-claims                       id PK, claim_number UNIQUE, policy_number, customer_id, category_id FK,
-                             description, claim_amount, status, assigned_analyst_id, created_at, updated_at
-claim_status_history         id PK, claim_id FK, previous_status, new_status, changed_by, reason, created_at
-claim_uploaded_document_types id PK, claim_id FK, document_type, uploaded_at
-```
-`claim_uploaded_document_types` (added in Phase 4) is a local read-model projection built purely
-from `document.uploaded` Kafka events - not a source of truth (document-service owns the real
-document records) - so claim-service can decide when a claim is validated without a synchronous
-cross-service call.
-`status`: `SUBMITTED -> DOCUMENTS_PENDING -> VALIDATED -> PENDING_AI_REVIEW -> PENDING_ANALYST_REVIEW -> APPROVED | REJECTED | INFO_REQUESTED`
 
 ## documentdb (document-service)
 ```

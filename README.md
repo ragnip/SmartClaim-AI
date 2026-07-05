@@ -1,5 +1,9 @@
 # SmartClaim AI Platform
 
+<!-- Replace OWNER once this is pushed to your own GitHub account/org. -->
+[![CI](https://github.com/OWNER/smartclaim-ai-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/smartclaim-ai-platform/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 AI-powered insurance claims processing platform built as a Java/Spring Boot
 microservices system: customers submit claims and documents, an AI review
 service summarizes claims and scores fraud risk, and claims analysts/managers
@@ -8,6 +12,30 @@ work the queue through role-based dashboards.
 Built as a full-stack portfolio project demonstrating Spring Boot 3,
 microservices, Kafka, PostgreSQL, Redis, Docker/Kubernetes, CI/CD, Next.js,
 and LLM API integration.
+
+**Contents:** [Screenshots](#screenshots) - [Documentation](#documentation) -
+[Services](#services) - [Build roadmap](#build-roadmap) - [Prerequisites](#prerequisites) -
+[Local setup](#local-setup) - [Testing](#testing) - [Repository layout](#repository-layout) -
+[Interview talking points](#interview-talking-points)
+
+## Screenshots
+
+<table>
+<tr>
+<td><img src="docs/screenshots/login.png" alt="Login page" width="400"/></td>
+<td><img src="docs/screenshots/register.png" alt="Register page" width="400"/></td>
+</tr>
+<tr>
+<td align="center"><em>Login</em></td>
+<td align="center"><em>Register</em></td>
+</tr>
+</table>
+
+These two were captured with Playwright against a live `next dev` server - they don't need the
+backend. The four role-based dashboards (Customer/Analyst/Manager/Admin) do need the full stack
+running with real data (`docker compose up`, then register a few accounts and submit some
+claims); add screenshots of those to `docs/screenshots/` once you've done that locally, since
+capturing them requires state (logged-in sessions, seeded claims) this repo doesn't ship with.
 
 ## Documentation
 
@@ -18,6 +46,7 @@ and LLM API integration.
 - [API list](docs/api-list.md)
 - [Testing strategy](docs/testing.md)
 - [Deployment: Kubernetes, Helm, CI/CD, AWS](docs/deployment.md)
+- [Resume bullets](docs/resume-bullets.md) (for the person who built this, not the reviewer)
 
 ## Services
 
@@ -46,7 +75,7 @@ and LLM API integration.
 - [x] **Phase 8** - Docker Compose local setup (validated: `docker compose config` clean, frontend image builds end to end)
 - [x] **Phase 9** - Unit (JUnit5/Mockito), integration (Testcontainers), and E2E (Playwright) testing - see [docs/testing.md](docs/testing.md)
 - [x] **Phase 10** - Kubernetes (Kustomize base + dev/staging/prod overlays), Helm chart, GitHub Actions CD, AWS Terraform (VPC/EKS/Aurora/ElastiCache/MSK/S3/IRSA) - see [docs/deployment.md](docs/deployment.md)
-- [ ] **Phase 11** - README polish, architecture diagram, resume bullets
+- [x] **Phase 11** - README polish, Mermaid architecture/ER/sequence diagrams, real screenshots, [resume bullets](docs/resume-bullets.md)
 
 ## Prerequisites
 
@@ -146,36 +175,17 @@ smartclaim-ai-platform/
 
 ## Interview talking points
 
-- **Why does IRSA (IAM Roles for Service Accounts) need a Kubernetes ServiceAccount, not just
-  an IAM role?** Terraform's `document_service_irsa` role trusts the EKS OIDC provider for a
-  specific `namespace:serviceaccount` pair (`smartclaim:document-service`) - that trust
-  relationship has nothing to attach to unless a K8s ServiceAccount by that exact name exists
-  *and* the pod actually runs under it (`serviceAccountName`). Neither existed until this was
-  caught during review: the Helm chart had no ServiceAccount template at all, so every pod
-  silently used the namespace's `default` account. Fixed in `templates/serviceaccount.yaml`
-  (see `docs/deployment.md`).
-- **Why do the Kustomize overlays use the `replicas:` field instead of a patch?** A first
-  attempt used a JSON6902 patch targeting `labelSelector: "app"`, which silently matched
-  nothing - these Deployments only carry an `app` label on the pod template/selector, not on
-  their own top-level `metadata.labels`, which is what `labelSelector` patches actually look
-  at. `replicas:` targets by resource name instead, sidestepping the whole label-matching
-  question - confirmed by inspecting the rendered `kubectl kustomize` output, not just assumed.
-- **Why `@DataJpaTest` instead of `@SpringBootTest` for the Testcontainers integration test?**
-  It only boots JPA infrastructure (repositories, entity manager, Flyway, datasource) - no
-  Kafka listeners, no Eureka client, no web layer - so it validates real migrations and JSONB
-  mapping against a real Postgres without being coupled to unrelated infrastructure. It's also
-  marked `@Testcontainers(disabledWithoutDocker = true)` so it skips cleanly (rather than
-  failing the build) in environments where Docker's low-level Engine API isn't reachable, while
-  still running for real on a normal developer machine.
-- **Why schema-per-service instead of one shared database?** Each service owns
-  its data and migrations independently (see `docs/db-schema.md`); this is
-  what lets teams deploy services on separate schedules without coordinating
-  a shared migration.
+Roughly in the order these decisions came up while building this, phase by phase:
+
 - **Why does the API gateway not reuse the `common-security`/`common-web`
   libraries the other six services share?** Those libraries pull in
   `spring-boot-starter-web` (the servlet stack), which conflicts with the
   reactive WebFlux stack Spring Cloud Gateway needs - a real classpath
   conflict worth knowing about before it costs you a debugging afternoon.
+- **Why schema-per-service instead of one shared database?** Each service owns
+  its data and migrations independently (see `docs/db-schema.md`); this is
+  what lets teams deploy services on separate schedules without coordinating
+  a shared migration.
 - **Why is `claim.validated` a separate event from `ai.review.requested`?**
   It decouples a data-completeness fact (all required docs are in) from a
   business action (kick off AI analysis), so an analyst can manually
@@ -186,6 +196,12 @@ smartclaim-ai-platform/
   rule-based `review_rules` instead of being trusted outright. A provider call
   that errors out is treated identically to a validation failure - both route
   to an honest "manual review" result rather than leaving the claim stuck.
+- **Why doesn't the LLM decide which documents are missing?** Because
+  claim-service already knows that deterministically (a set difference against
+  its own required-documents list) - asking an LLM to redo a purely mechanical
+  comparison would only add a chance of getting it wrong. `AiReviewOrchestrator`
+  computes `missingDocuments` itself and only asks the AI for things that
+  genuinely need language understanding (summary, fraud reasoning, classification).
 - **Why is claim-status cache eviction done via `CacheManager` instead of `@CacheEvict`?**
   Because `transitionStatus()` (the method that actually changes status) is called via
   self-invocation from other methods in the same class - which bypasses Spring's proxy-based AOP
@@ -193,12 +209,6 @@ smartclaim-ai-platform/
   directly sidesteps that pitfall. The dashboard summary cache, by contrast, uses plain
   `@Cacheable` with a TTL only, since it's always called from outside the class (through the
   proxy) and a slightly-stale aggregate is an acceptable tradeoff for not evicting on every claim change.
-- **Why doesn't the LLM decide which documents are missing?** Because
-  claim-service already knows that deterministically (a set difference against
-  its own required-documents list) - asking an LLM to redo a purely mechanical
-  comparison would only add a chance of getting it wrong. `AiReviewOrchestrator`
-  computes `missingDocuments` itself and only asks the AI for things that
-  genuinely need language understanding (summary, fraud reasoning, classification).
 - **Why does the frontend's `NEXT_PUBLIC_API_BASE_URL` have to be a Docker build
   ARG, not just a runtime ENV?** Next.js inlines every `NEXT_PUBLIC_*` variable
   into the browser bundle at `next build` time - by the time the container is
@@ -211,3 +221,24 @@ smartclaim-ai-platform/
   httpOnly cookies aren't readable by injected scripts, so they're the safer
   choice against XSS in a production system; that'd be the first thing to
   change before this went further than a demo.
+- **Why `@DataJpaTest` instead of `@SpringBootTest` for the Testcontainers integration test?**
+  It only boots JPA infrastructure (repositories, entity manager, Flyway, datasource) - no
+  Kafka listeners, no Eureka client, no web layer - so it validates real migrations and JSONB
+  mapping against a real Postgres without being coupled to unrelated infrastructure. It's also
+  marked `@Testcontainers(disabledWithoutDocker = true)` so it skips cleanly (rather than
+  failing the build) in environments where Docker's low-level Engine API isn't reachable, while
+  still running for real on a normal developer machine.
+- **Why do the Kustomize overlays use the `replicas:` field instead of a patch?** A first
+  attempt used a JSON6902 patch targeting `labelSelector: "app"`, which silently matched
+  nothing - these Deployments only carry an `app` label on the pod template/selector, not on
+  their own top-level `metadata.labels`, which is what `labelSelector` patches actually look
+  at. `replicas:` targets by resource name instead, sidestepping the whole label-matching
+  question - confirmed by inspecting the rendered `kubectl kustomize` output, not just assumed.
+- **Why does IRSA (IAM Roles for Service Accounts) need a Kubernetes ServiceAccount, not just
+  an IAM role?** Terraform's `document_service_irsa` role trusts the EKS OIDC provider for a
+  specific `namespace:serviceaccount` pair (`smartclaim:document-service`) - that trust
+  relationship has nothing to attach to unless a K8s ServiceAccount by that exact name exists
+  *and* the pod actually runs under it (`serviceAccountName`). Neither existed until this was
+  caught during review: the Helm chart had no ServiceAccount template at all, so every pod
+  silently used the namespace's `default` account. Fixed in `templates/serviceaccount.yaml`
+  (see `docs/deployment.md`).

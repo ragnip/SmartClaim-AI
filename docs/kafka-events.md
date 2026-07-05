@@ -41,6 +41,46 @@ standard event-driven-microservices denormalization pattern.
 
 ## End-to-end sequence
 
+```mermaid
+sequenceDiagram
+    actor Customer
+    participant CS as claim-service
+    participant DS as document-service
+    participant K as Kafka
+    participant AI as ai-review-service
+    participant NS as notification-service
+    participant AU as audit-service
+    actor Analyst
+
+    Customer->>CS: POST /api/claims
+    CS->>K: claim.created
+    K-->>AU: (record)
+
+    Customer->>DS: POST /api/documents/claims/{id}
+    DS->>K: document.uploaded
+    K-->>CS: (update local projection)
+    K-->>AU: (record)
+    Note over CS: first doc: SUBMITTED -> DOCUMENTS_PENDING
+
+    Note over CS: once all required doc types seen
+    CS->>K: claim.validated
+    CS->>K: ai.review.requested (AUTO_VALIDATION)
+    K-->>AI: consume
+
+    AI->>AI: call provider (mock/Anthropic/OpenAI),<br/>validate schema + confidence, apply fallback
+    AI->>K: ai.review.completed (+ fraud.review.required if high risk)
+    K-->>CS: PENDING_AI_REVIEW -> PENDING_ANALYST_REVIEW
+    CS->>K: claim.status.updated
+    K-->>NS: notify customer
+    K-->>AU: (record)
+
+    Analyst->>CS: PATCH /api/claims/{id}/decision
+    CS->>K: claim.approved / claim.rejected
+    CS->>K: claim.status.updated
+    K-->>NS: notify customer
+    K-->>AU: (record)
+```
+
 1. Customer submits claim -> `claim.created`
 2. Customer uploads document(s) -> `document.uploaded` (repeated per file). claim-service
    records each into its local projection; on the very first one it moves `SUBMITTED -> DOCUMENTS_PENDING`.
