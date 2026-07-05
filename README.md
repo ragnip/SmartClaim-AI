@@ -16,6 +16,7 @@ and LLM API integration.
 - [Kafka event flow](docs/kafka-events.md)
 - [AI review workflow](docs/ai-workflow.md)
 - [API list](docs/api-list.md)
+- [Testing strategy](docs/testing.md)
 
 ## Services
 
@@ -41,8 +42,8 @@ and LLM API integration.
 - [x] **Phase 5** - AI review service integration (mock/Anthropic/OpenAI behind one interface, schema validation, confidence threshold + rule fallback, cross-service context fetching)
 - [x] **Phase 6** - Redis caching (claim-status lookups + manager dashboard summary, both in claim-service)
 - [x] **Phase 7** - Next.js frontend dashboards (Customer, Claims Analyst, Manager, Admin - JWT auth, role-based routing, full claim lifecycle UI)
-- [ ] **Phase 8** - Docker Compose local setup (already scaffolded; revisit once services have real logic)
-- [ ] **Phase 9** - Unit, integration, and end-to-end testing
+- [x] **Phase 8** - Docker Compose local setup (validated: `docker compose config` clean, frontend image builds end to end)
+- [x] **Phase 9** - Unit (JUnit5/Mockito), integration (Testcontainers), and E2E (Playwright) testing - see [docs/testing.md](docs/testing.md)
 - [ ] **Phase 10** - Kubernetes, Helm, GitHub Actions, AWS deployment
 - [ ] **Phase 11** - README polish, architecture diagram, resume bullets
 
@@ -91,6 +92,21 @@ npm install
 npm run dev
 ```
 
+## Testing
+
+```powershell
+# Backend: unit tests + the Testcontainers integration test (needs Docker Desktop running)
+mvn test
+
+# Frontend: type check + lint + production build
+cd frontend; npm run typecheck; npm run build
+
+# Frontend: end-to-end tests (needs the real stack running - see docs/testing.md)
+cd frontend; npm run test:e2e
+```
+
+See [docs/testing.md](docs/testing.md) for what each layer actually covers and why.
+
 ## Repository layout
 
 ```
@@ -127,6 +143,13 @@ smartclaim-ai-platform/
 
 ## Interview talking points
 
+- **Why `@DataJpaTest` instead of `@SpringBootTest` for the Testcontainers integration test?**
+  It only boots JPA infrastructure (repositories, entity manager, Flyway, datasource) - no
+  Kafka listeners, no Eureka client, no web layer - so it validates real migrations and JSONB
+  mapping against a real Postgres without being coupled to unrelated infrastructure. It's also
+  marked `@Testcontainers(disabledWithoutDocker = true)` so it skips cleanly (rather than
+  failing the build) in environments where Docker's low-level Engine API isn't reachable, while
+  still running for real on a normal developer machine.
 - **Why schema-per-service instead of one shared database?** Each service owns
   its data and migrations independently (see `docs/db-schema.md`); this is
   what lets teams deploy services on separate schedules without coordinating
