@@ -1,0 +1,87 @@
+# Prod uses managed AWS services instead of these self-hosted pods (see infra/terraform):
+# Aurora PostgreSQL instead of postgres, ElastiCache instead of redis, MSK instead of
+# kafka+zookeeper, and a real S3 bucket instead of minio. Deleting the base's Deployments,
+# Services, and PVCs for all of them here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zookeeper
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zookeeper
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: smartclaim
+$patch: delete
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-data
+  namespace: smartclaim
+$patch: delete

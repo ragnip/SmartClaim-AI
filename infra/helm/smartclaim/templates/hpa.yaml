@@ -1,0 +1,24 @@
+{{/* Only api-gateway and claim-service autoscale - they're the two services on the critical
+    path for the 50K+ claims/day design target (see docs/architecture.md). */}}
+{{- if .Values.autoscaling.enabled }}
+{{- range list "api-gateway" "claim-service" }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ . }}
+  namespace: {{ $.Values.global.namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ . }}
+  minReplicas: {{ $.Values.autoscaling.minReplicas | default 3 }}
+  maxReplicas: {{ $.Values.autoscaling.maxReplicas | default 10 }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ $.Values.autoscaling.targetCpuPercent | default 70 }} }
+---
+{{- end }}
+{{- end }}

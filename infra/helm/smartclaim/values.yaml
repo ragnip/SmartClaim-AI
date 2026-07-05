@@ -1,0 +1,179 @@
+# Default values target local dev (docker-compose-built images, self-hosted infra). See
+# values-prod.yaml for the AWS/managed-services override profile.
+
+global:
+  namespace: smartclaim
+  # If set (e.g. "ghcr.io/OWNER"), images resolve to <imageRegistry>/smartclaim-<service>:<imageTag>.
+  # Left empty, they resolve to the same tags `docker compose build` produces locally.
+  imageRegistry: ""
+  imageTag: latest
+
+ingress:
+  enabled: true
+  className: nginx
+  host: smartclaim.local
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+
+autoscaling:
+  enabled: false
+
+# Set only in values-prod.yaml (from Terraform's document_service_irsa_role_arn output) - see
+# templates/serviceaccount.yaml. Empty here means document-service just uses the namespace's
+# default ServiceAccount and authenticates to MinIO with static keys, which is fine for dev.
+documentServiceIrsaRoleArn: ""
+
+# Self-hosted infra - disable individually (values-prod.yaml disables all of them) once
+# pointing at real AWS managed services via `config` below.
+infrastructure:
+  postgres:
+    enabled: true
+    image: postgres:16-alpine
+    storageSize: 5Gi
+  redis:
+    enabled: true
+    image: redis:7-alpine
+  zookeeper:
+    enabled: true
+    image: confluentinc/cp-zookeeper:7.6.0
+  kafka:
+    enabled: true
+    image: confluentinc/cp-kafka:7.6.0
+  minio:
+    enabled: true
+    image: minio/minio:latest
+    storageSize: 5Gi
+
+# Non-secret config, rendered into the smartclaim-config ConfigMap and consumed via envFrom
+# by every service - identical property names to config-repo/application.yml's env vars.
+config:
+  eurekaUri: "http://discovery-server:8761/eureka"
+  configServerUrl: "http://config-server:8888"
+  kafkaBroker: "kafka:9092"
+  postgresHost: "postgres"
+  postgresPort: "5432"
+  postgresUser: "smartclaim"
+  postgresDb: "postgres"
+  redisHost: "redis"
+  redisPort: "6379"
+  s3Endpoint: "http://minio:9000"
+  s3Bucket: "smartclaim-documents"
+  s3Region: "us-east-1"
+  aiProvider: "mock"
+  anthropicModel: "claude-sonnet-5"
+  openaiModel: "gpt-4o-mini"
+
+# TEMPLATE ONLY - override every one of these with --set or -f a private values file before
+# installing anywhere real. In prod, prefer the External Secrets Operator syncing from AWS
+# Secrets Manager instead of putting real values in any values file at all (docs/deployment.md).
+secrets:
+  postgresPassword: "CHANGE_ME"
+  jwtSecret: "CHANGE_ME_at_least_32_bytes_of_real_entropy"
+  s3AccessKey: "CHANGE_ME"
+  s3SecretKey: "CHANGE_ME"
+  anthropicApiKey: ""
+  openaiApiKey: ""
+
+# One entry per Spring Boot / Next.js service. templates/services.yaml renders a
+# Deployment+Service pair per entry via `range` - add a service by adding one entry here,
+# not by writing a new template file.
+services:
+  config-server:
+    image: config-server
+    port: 8888
+    replicas: 1
+    healthPath: /actuator/health
+    secretEnv: []
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+
+  discovery-server:
+    image: discovery-server
+    port: 8761
+    replicas: 1
+    healthPath: /actuator/health
+    secretEnv: []
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+
+  api-gateway:
+    image: api-gateway
+    port: 8080
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["JWT_SECRET"]
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: 750m, memory: 768Mi }
+
+  user-service:
+    image: user-service
+    port: 8081
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET"]
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: 750m, memory: 768Mi }
+
+  claim-service:
+    image: claim-service
+    port: 8082
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET"]
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { cpu: 1000m, memory: 1Gi }
+
+  document-service:
+    image: document-service
+    port: 8083
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET", "S3_ACCESS_KEY", "S3_SECRET_KEY"]
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: 750m, memory: 768Mi }
+
+  ai-review-service:
+    image: ai-review-service
+    port: 8084
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { cpu: 1000m, memory: 1Gi }
+
+  notification-service:
+    image: notification-service
+    port: 8085
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET"]
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: 750m, memory: 768Mi }
+
+  audit-service:
+    image: audit-service
+    port: 8086
+    replicas: 2
+    healthPath: /actuator/health
+    secretEnv: ["POSTGRES_PASSWORD", "JWT_SECRET"]
+    resources:
+      requests: { cpu: 150m, memory: 384Mi }
+      limits: { cpu: 750m, memory: 768Mi }
+
+  frontend:
+    image: frontend
+    port: 3000
+    replicas: 2
+    healthPath: /login
+    secretEnv: []
+    resources:
+      requests: { cpu: 100m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 384Mi }

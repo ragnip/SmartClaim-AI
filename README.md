@@ -17,6 +17,7 @@ and LLM API integration.
 - [AI review workflow](docs/ai-workflow.md)
 - [API list](docs/api-list.md)
 - [Testing strategy](docs/testing.md)
+- [Deployment: Kubernetes, Helm, CI/CD, AWS](docs/deployment.md)
 
 ## Services
 
@@ -44,7 +45,7 @@ and LLM API integration.
 - [x] **Phase 7** - Next.js frontend dashboards (Customer, Claims Analyst, Manager, Admin - JWT auth, role-based routing, full claim lifecycle UI)
 - [x] **Phase 8** - Docker Compose local setup (validated: `docker compose config` clean, frontend image builds end to end)
 - [x] **Phase 9** - Unit (JUnit5/Mockito), integration (Testcontainers), and E2E (Playwright) testing - see [docs/testing.md](docs/testing.md)
-- [ ] **Phase 10** - Kubernetes, Helm, GitHub Actions, AWS deployment
+- [x] **Phase 10** - Kubernetes (Kustomize base + dev/staging/prod overlays), Helm chart, GitHub Actions CD, AWS Terraform (VPC/EKS/Aurora/ElastiCache/MSK/S3/IRSA) - see [docs/deployment.md](docs/deployment.md)
 - [ ] **Phase 11** - README polish, architecture diagram, resume bullets
 
 ## Prerequisites
@@ -133,16 +134,32 @@ smartclaim-ai-platform/
 ├── infra/
 │   ├── docker/            Postgres multi-database init script
 │   ├── prometheus/        Scrape config for every service's /actuator/prometheus
-│   ├── grafana/           Dashboards + provisioning (Phase 9)
-│   ├── k8s/               Kustomize base + dev/staging/prod overlays (Phase 10)
-│   └── helm/              Helm chart (Phase 10)
-├── docs/                  architecture.md, db-schema.md, kafka-events.md, ai-workflow.md, api-list.md
-├── .github/workflows/     CI: Maven reactor build+test, compose config validation
+│   ├── grafana/           Provisioned datasource + the smartclaim-overview dashboard JSON
+│   ├── k8s/               Kustomize base + dev/staging/prod overlays
+│   ├── helm/              Helm chart (values-driven, DRY service templates)
+│   └── terraform/         AWS: VPC, EKS, Aurora, ElastiCache, MSK, S3, IRSA
+├── docs/                  architecture.md, db-schema.md, kafka-events.md, ai-workflow.md,
+│                          api-list.md, testing.md, deployment.md
+├── .github/workflows/     ci.yml (build+test), cd.yml (build/push images, deploy via Helm)
 └── docker-compose.yml
 ```
 
 ## Interview talking points
 
+- **Why does IRSA (IAM Roles for Service Accounts) need a Kubernetes ServiceAccount, not just
+  an IAM role?** Terraform's `document_service_irsa` role trusts the EKS OIDC provider for a
+  specific `namespace:serviceaccount` pair (`smartclaim:document-service`) - that trust
+  relationship has nothing to attach to unless a K8s ServiceAccount by that exact name exists
+  *and* the pod actually runs under it (`serviceAccountName`). Neither existed until this was
+  caught during review: the Helm chart had no ServiceAccount template at all, so every pod
+  silently used the namespace's `default` account. Fixed in `templates/serviceaccount.yaml`
+  (see `docs/deployment.md`).
+- **Why do the Kustomize overlays use the `replicas:` field instead of a patch?** A first
+  attempt used a JSON6902 patch targeting `labelSelector: "app"`, which silently matched
+  nothing - these Deployments only carry an `app` label on the pod template/selector, not on
+  their own top-level `metadata.labels`, which is what `labelSelector` patches actually look
+  at. `replicas:` targets by resource name instead, sidestepping the whole label-matching
+  question - confirmed by inspecting the rendered `kubectl kustomize` output, not just assumed.
 - **Why `@DataJpaTest` instead of `@SpringBootTest` for the Testcontainers integration test?**
   It only boots JPA infrastructure (repositories, entity manager, Flyway, datasource) - no
   Kafka listeners, no Eureka client, no web layer - so it validates real migrations and JSONB

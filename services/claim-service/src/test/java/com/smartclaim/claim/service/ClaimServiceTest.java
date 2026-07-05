@@ -14,6 +14,7 @@ import com.smartclaim.claim.repository.ClaimRepository;
 import com.smartclaim.claim.repository.ClaimStatusHistoryRepository;
 import com.smartclaim.claim.repository.ClaimUploadedDocumentRepository;
 import com.smartclaim.common.web.ResourceNotFoundException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,7 +69,7 @@ class ClaimServiceTest {
     void setUp() {
         claimService = new ClaimService(
                 claimRepository, claimCategoryRepository, statusHistoryRepository, uploadedDocumentRepository,
-                eventPublisher, cacheManager);
+                eventPublisher, cacheManager, new SimpleMeterRegistry());
         category = new ClaimCategory("Auto", List.of("CLAIM_FORM", "POLICE_REPORT"));
         // lenient: not every test (e.g. assertViewable_*) actually calls save() - a plain `when`
         // would make Mockito's strict stubbing fail those tests with UnnecessaryStubbingException.

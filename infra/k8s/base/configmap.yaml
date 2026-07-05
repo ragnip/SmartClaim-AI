@@ -1,0 +1,24 @@
+# Non-secret config shared across services. Values here are K8s Service DNS names (resolved
+# within the smartclaim namespace) - the exact same application.yml / config-repo properties
+# used in docker-compose, just pointed at K8s Service names instead of Compose service names.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smartclaim-config
+  namespace: smartclaim
+data:
+  EUREKA_URI: "http://discovery-server:8761/eureka"
+  CONFIG_SERVER_URL: "http://config-server:8888"
+  KAFKA_BROKER: "kafka:9092"
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: "smartclaim"
+  POSTGRES_DB: "postgres"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  S3_ENDPOINT: "http://minio:9000"
+  S3_BUCKET: "smartclaim-documents"
+  S3_REGION: "us-east-1"
+  AI_PROVIDER: "mock"
+  ANTHROPIC_MODEL: "claude-sonnet-5"
+  OPENAI_MODEL: "gpt-4o-mini"

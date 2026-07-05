@@ -13,6 +13,7 @@ import com.smartclaim.aireview.entity.AiRecommendation;
 import com.smartclaim.aireview.entity.FraudScore;
 import com.smartclaim.aireview.entity.ReviewRule;
 import com.smartclaim.aireview.event.AiReviewEventPublisher;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.smartclaim.aireview.repository.AiRecommendationRepository;
 import com.smartclaim.aireview.repository.FraudScoreRepository;
 import com.smartclaim.aireview.repository.ReviewRuleRepository;
@@ -71,7 +72,7 @@ class AiReviewOrchestratorTest {
         orchestrator = new AiReviewOrchestrator(
                 claimContextClient, documentContextClient, Map.of("mock", aiClient), aiProperties,
                 new AiResponseValidator(), reviewRuleRepository, aiRecommendationRepository, fraudScoreRepository,
-                eventPublisher, new ObjectMapper());
+                eventPublisher, new ObjectMapper(), new SimpleMeterRegistry());
 
         claimId = UUID.randomUUID();
         when(claimContextClient.fetchClaim(claimId)).thenReturn(

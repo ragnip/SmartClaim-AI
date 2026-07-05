@@ -1,0 +1,40 @@
+# Kept for local/dev parity with docker-compose (see docs/architecture.md - "EKS uses native
+# K8s DNS"). The prod overlay can drop this once services are switched to
+# spring-cloud-starter-kubernetes-client for discovery instead of Eureka; today the same
+# container images work unchanged in both environments by just pointing EUREKA_URI here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: discovery-server
+  namespace: smartclaim
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: discovery-server }
+  template:
+    metadata:
+      labels: { app: discovery-server }
+    spec:
+      containers:
+        - name: discovery-server
+          image: smartclaim/discovery-server:latest
+          ports:
+            - containerPort: 8761
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: 8761 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: "384Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery-server
+  namespace: smartclaim
+spec:
+  selector: { app: discovery-server }
+  ports:
+    - port: 8761
+      targetPort: 8761

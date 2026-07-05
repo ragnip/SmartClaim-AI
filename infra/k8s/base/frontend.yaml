@@ -1,0 +1,40 @@
+# NEXT_PUBLIC_API_BASE_URL is baked into this image at `docker build` time (see
+# frontend/Dockerfile) - it must be the public Ingress hostname the *browser* will call, not
+# a cluster-internal Service name. The CD pipeline builds a separate image per environment
+# with the right build-arg rather than trying to override it at runtime.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: smartclaim
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      containers:
+        - name: frontend
+          image: smartclaim/frontend:latest
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet: { path: /login, port: 3000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: smartclaim
+spec:
+  selector: { app: frontend }
+  ports:
+    - port: 3000
+      targetPort: 3000

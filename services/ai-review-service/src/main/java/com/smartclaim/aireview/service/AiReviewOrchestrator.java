@@ -18,6 +18,8 @@ import com.smartclaim.aireview.event.AiReviewEventPublisher;
 import com.smartclaim.aireview.repository.AiRecommendationRepository;
 import com.smartclaim.aireview.repository.FraudScoreRepository;
 import com.smartclaim.aireview.repository.ReviewRuleRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -52,6 +54,7 @@ public class AiReviewOrchestrator {
     private final FraudScoreRepository fraudScoreRepository;
     private final AiReviewEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     public AiReviewOrchestrator(ClaimContextClient claimContextClient,
                                 DocumentContextClient documentContextClient,
@@ -62,7 +65,8 @@ public class AiReviewOrchestrator {
                                 AiRecommendationRepository aiRecommendationRepository,
                                 FraudScoreRepository fraudScoreRepository,
                                 AiReviewEventPublisher eventPublisher,
-                                ObjectMapper objectMapper) {
+                                ObjectMapper objectMapper,
+                                MeterRegistry meterRegistry) {
         this.claimContextClient = claimContextClient;
         this.documentContextClient = documentContextClient;
         this.aiClients = aiClients;
@@ -73,6 +77,7 @@ public class AiReviewOrchestrator {
         this.fraudScoreRepository = fraudScoreRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -87,12 +92,15 @@ public class AiReviewOrchestrator {
         AiClient client = aiClients.getOrDefault(aiProperties.getProvider(), aiClients.get("mock"));
 
         AiAnalysisResult result;
+        Timer.Sample timerSample = Timer.start(meterRegistry);
         try {
             result = client.analyze(request);
             validator.validate(result);
         } catch (InvalidAiResponseException ex) {
             log.warn("AI analysis for claim {} failed ({}) - falling back to manual review", claimId, ex.getMessage());
             result = fallbackResult(ex.getMessage());
+        } finally {
+            timerSample.stop(meterRegistry.timer("smartclaim.ai.analysis.duration", "provider", aiProperties.getProvider()));
         }
 
         String finalAction = result.recommendedAction();

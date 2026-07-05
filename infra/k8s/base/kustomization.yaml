@@ -1,0 +1,57 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: smartclaim
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secret.yaml
+  - postgres.yaml
+  - redis.yaml
+  - zookeeper.yaml
+  - kafka.yaml
+  - minio.yaml
+  - config-server.yaml
+  - discovery-server.yaml
+  - api-gateway.yaml
+  - user-service.yaml
+  - claim-service.yaml
+  - document-service.yaml
+  - ai-review-service.yaml
+  - notification-service.yaml
+  - audit-service.yaml
+  - frontend.yaml
+  - ingress.yaml
+
+# Same content as infra/docker/postgres-init/init-databases.sh (docker-compose's copy) - kept
+# as a local duplicate since Kustomize's configMapGenerator can't read outside its own root.
+configMapGenerator:
+  - name: postgres-init-scripts
+    files:
+      - postgres-init/init-databases.sh
+
+# Base images are unqualified (no registry/tag) - every overlay rewrites these via its own
+# `images:` block to the real registry + a specific tag, so the base never hardcodes a
+# registry owner name or a mutable "latest".
+images:
+  - name: smartclaim/config-server
+    newTag: latest
+  - name: smartclaim/discovery-server
+    newTag: latest
+  - name: smartclaim/api-gateway
+    newTag: latest
+  - name: smartclaim/user-service
+    newTag: latest
+  - name: smartclaim/claim-service
+    newTag: latest
+  - name: smartclaim/document-service
+    newTag: latest
+  - name: smartclaim/ai-review-service
+    newTag: latest
+  - name: smartclaim/notification-service
+    newTag: latest
+  - name: smartclaim/audit-service
+    newTag: latest
+  - name: smartclaim/frontend
+    newTag: latest

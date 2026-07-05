@@ -1,0 +1,57 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: smartclaim
+
+resources:
+  - ../../base
+  - hpa.yaml
+
+patches:
+  - path: delete-self-hosted-infra.yaml
+  - path: configmap-patch.yaml
+  - path: ingress-patch.yaml
+
+# Real values (POSTGRES_PASSWORD, JWT_SECRET, S3 keys, LLM API keys) are never committed -
+# the CD pipeline syncs these from AWS Secrets Manager via the External Secrets Operator
+# instead of applying infra/k8s/base/secret.yaml's placeholder values (see docs/deployment.md).
+
+images:
+  - name: smartclaim/config-server
+    newName: ghcr.io/OWNER/smartclaim-config-server
+  - name: smartclaim/discovery-server
+    newName: ghcr.io/OWNER/smartclaim-discovery-server
+  - name: smartclaim/api-gateway
+    newName: ghcr.io/OWNER/smartclaim-api-gateway
+  - name: smartclaim/user-service
+    newName: ghcr.io/OWNER/smartclaim-user-service
+  - name: smartclaim/claim-service
+    newName: ghcr.io/OWNER/smartclaim-claim-service
+  - name: smartclaim/document-service
+    newName: ghcr.io/OWNER/smartclaim-document-service
+  - name: smartclaim/ai-review-service
+    newName: ghcr.io/OWNER/smartclaim-ai-review-service
+  - name: smartclaim/notification-service
+    newName: ghcr.io/OWNER/smartclaim-notification-service
+  - name: smartclaim/audit-service
+    newName: ghcr.io/OWNER/smartclaim-audit-service
+  - name: smartclaim/frontend
+    newName: ghcr.io/OWNER/smartclaim-frontend
+
+replicas:
+  - name: api-gateway
+    count: 3
+  - name: claim-service
+    count: 3
+  - name: user-service
+    count: 3
+  - name: document-service
+    count: 2
+  - name: ai-review-service
+    count: 2
+  - name: notification-service
+    count: 2
+  - name: audit-service
+    count: 2
+  - name: frontend
+    count: 3

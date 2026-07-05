@@ -1,0 +1,64 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: smartclaim
+
+resources:
+  - ../../base
+
+# Dev points at whatever was built locally (docker compose build tags images
+# smartclaim-ai-platform-<service>:latest in the default Docker context) - override with
+# `kustomize edit set image` or a CI-generated overlay for anything else.
+images:
+  - name: smartclaim/config-server
+    newName: smartclaim-ai-platform-config-server
+    newTag: latest
+  - name: smartclaim/discovery-server
+    newName: smartclaim-ai-platform-discovery-server
+    newTag: latest
+  - name: smartclaim/api-gateway
+    newName: smartclaim-ai-platform-api-gateway
+    newTag: latest
+  - name: smartclaim/user-service
+    newName: smartclaim-ai-platform-user-service
+    newTag: latest
+  - name: smartclaim/claim-service
+    newName: smartclaim-ai-platform-claim-service
+    newTag: latest
+  - name: smartclaim/document-service
+    newName: smartclaim-ai-platform-document-service
+    newTag: latest
+  - name: smartclaim/ai-review-service
+    newName: smartclaim-ai-platform-ai-review-service
+    newTag: latest
+  - name: smartclaim/notification-service
+    newName: smartclaim-ai-platform-notification-service
+    newTag: latest
+  - name: smartclaim/audit-service
+    newName: smartclaim-ai-platform-audit-service
+    newTag: latest
+  - name: smartclaim/frontend
+    newName: smartclaim-ai-platform-frontend
+    newTag: latest
+
+# Single replica everywhere in dev - no need for HA on a local/kind cluster. Kustomize's
+# `replicas:` field targets Deployments by name directly (a patch keyed on a labelSelector
+# won't match here - these Deployments only carry `app` labels on the pod template/selector,
+# not on their own top-level metadata, which is where labelSelector patches actually look).
+replicas:
+  - name: api-gateway
+    count: 1
+  - name: user-service
+    count: 1
+  - name: claim-service
+    count: 1
+  - name: document-service
+    count: 1
+  - name: ai-review-service
+    count: 1
+  - name: notification-service
+    count: 1
+  - name: audit-service
+    count: 1
+  - name: frontend
+    count: 1

@@ -1,0 +1,13 @@
+# Placeholders - the real values are Terraform outputs (infra/terraform), wired in by the CD
+# pipeline (see .github/workflows/cd.yml and docs/deployment.md), never committed here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smartclaim-config
+  namespace: smartclaim
+data:
+  POSTGRES_HOST: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_aurora_endpoint"
+  REDIS_HOST: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_elasticache_endpoint"
+  KAFKA_BROKER: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_msk_bootstrap_brokers"
+  S3_ENDPOINT: "https://s3.us-east-1.amazonaws.com"
+  S3_BUCKET: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_s3_bucket_name"

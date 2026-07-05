@@ -16,6 +16,7 @@ import com.smartclaim.claim.repository.ClaimRepository;
 import com.smartclaim.claim.repository.ClaimStatusHistoryRepository;
 import com.smartclaim.claim.repository.ClaimUploadedDocumentRepository;
 import com.smartclaim.common.web.ResourceNotFoundException;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
@@ -48,19 +49,22 @@ public class ClaimService {
     private final ClaimUploadedDocumentRepository uploadedDocumentRepository;
     private final ClaimEventPublisher eventPublisher;
     private final CacheManager cacheManager;
+    private final MeterRegistry meterRegistry;
 
     public ClaimService(ClaimRepository claimRepository,
                          ClaimCategoryRepository claimCategoryRepository,
                          ClaimStatusHistoryRepository statusHistoryRepository,
                          ClaimUploadedDocumentRepository uploadedDocumentRepository,
                          ClaimEventPublisher eventPublisher,
-                         CacheManager cacheManager) {
+                         CacheManager cacheManager,
+                         MeterRegistry meterRegistry) {
         this.claimRepository = claimRepository;
         this.claimCategoryRepository = claimCategoryRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.uploadedDocumentRepository = uploadedDocumentRepository;
         this.eventPublisher = eventPublisher;
         this.cacheManager = cacheManager;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -79,6 +83,7 @@ public class ClaimService {
         Claim saved = claimRepository.save(claim);
         statusHistoryRepository.save(new ClaimStatusHistory(saved, null, ClaimStatus.SUBMITTED, customerId, "Claim submitted by customer"));
         eventPublisher.publishClaimCreated(saved);
+        meterRegistry.counter("smartclaim.claims.created", "category", category.getName()).increment();
         return saved;
     }
 
@@ -228,6 +233,7 @@ public class ClaimService {
         Claim saved = claimRepository.save(claim);
         statusHistoryRepository.save(new ClaimStatusHistory(saved, previous, newStatus, actorId, reason));
         eventPublisher.publishClaimStatusUpdated(saved, previous, actorId);
+        meterRegistry.counter("smartclaim.claims.status.transitions", "status", newStatus.name()).increment();
 
         Cache cache = cacheManager.getCache(RedisCacheConfig.CLAIM_STATUS_CACHE);
         if (cache != null) {

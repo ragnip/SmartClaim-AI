@@ -1,0 +1,27 @@
+# Assumes an ingress-nginx controller (or the AWS Load Balancer Controller in EKS - see the
+# prod overlay, which patches the ingressClassName and adds ALB-specific annotations).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: smartclaim-ingress
+  namespace: smartclaim
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: smartclaim.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port: { number: 8080 }
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port: { number: 3000 }

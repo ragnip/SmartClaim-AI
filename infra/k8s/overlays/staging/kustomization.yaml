@@ -1,0 +1,43 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: smartclaim
+
+resources:
+  - ../../base
+
+# Staging still runs the self-hosted infra (postgres/redis/kafka/minio) like dev, but at the
+# base's default replica counts (2 for app services) to catch multi-instance bugs before prod.
+# Images point at a real registry here; the CD pipeline overwrites the tag per deploy with
+# `kustomize edit set image .../smartclaim-x=.../smartclaim-x:$GIT_SHA` rather than this file
+# ever committing a specific git-sha tag (see .github/workflows/cd.yml).
+images:
+  - name: smartclaim/config-server
+    newName: ghcr.io/OWNER/smartclaim-config-server
+  - name: smartclaim/discovery-server
+    newName: ghcr.io/OWNER/smartclaim-discovery-server
+  - name: smartclaim/api-gateway
+    newName: ghcr.io/OWNER/smartclaim-api-gateway
+  - name: smartclaim/user-service
+    newName: ghcr.io/OWNER/smartclaim-user-service
+  - name: smartclaim/claim-service
+    newName: ghcr.io/OWNER/smartclaim-claim-service
+  - name: smartclaim/document-service
+    newName: ghcr.io/OWNER/smartclaim-document-service
+  - name: smartclaim/ai-review-service
+    newName: ghcr.io/OWNER/smartclaim-ai-review-service
+  - name: smartclaim/notification-service
+    newName: ghcr.io/OWNER/smartclaim-notification-service
+  - name: smartclaim/audit-service
+    newName: ghcr.io/OWNER/smartclaim-audit-service
+  - name: smartclaim/frontend
+    newName: ghcr.io/OWNER/smartclaim-frontend
+
+patches:
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.smartclaim.example.com
+    target:
+      kind: Ingress
+      name: smartclaim-ingress

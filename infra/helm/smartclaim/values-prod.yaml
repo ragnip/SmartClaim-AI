@@ -1,0 +1,61 @@
+# AWS/production override profile:
+#   helm upgrade --install smartclaim infra/helm/smartclaim \
+#     -f infra/helm/smartclaim/values-prod.yaml \
+#     --set global.imageTag=$GIT_SHA \
+#     --set config.postgresHost=$AURORA_ENDPOINT \
+#     --set config.redisHost=$ELASTICACHE_ENDPOINT \
+#     --set config.kafkaBroker=$MSK_BOOTSTRAP_BROKERS \
+#     --set config.s3Bucket=$S3_BUCKET_NAME
+# (the --set overrides come from `terraform output`, wired in by the CD pipeline - see
+# .github/workflows/cd.yml and docs/deployment.md. Never commit real endpoint values here.)
+
+global:
+  imageRegistry: "ghcr.io/OWNER"
+
+ingress:
+  className: alb
+  host: smartclaim.example.com
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_acm_cert_arn"
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCpuPercent: 70
+
+# Real Aurora/ElastiCache/MSK/S3 endpoints are supplied via --set at deploy time (see above),
+# not hardcoded here - these placeholders exist only so `helm template`/`helm lint` still
+# render valid YAML if this file is used standalone.
+config:
+  postgresHost: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_aurora_endpoint"
+  redisHost: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_elasticache_endpoint"
+  kafkaBroker: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_msk_bootstrap_brokers"
+  s3Endpoint: "https://s3.us-east-1.amazonaws.com"
+  s3Bucket: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_s3_bucket_name"
+
+infrastructure:
+  postgres: { enabled: false }
+  redis: { enabled: false }
+  zookeeper: { enabled: false }
+  kafka: { enabled: false }
+  minio: { enabled: false }
+
+# Also set via --set documentServiceIrsaRoleArn=$(terraform output -raw
+# document_service_irsa_role_arn) at deploy time - placeholder here so `helm template`/`helm
+# lint` still render something valid standalone.
+documentServiceIrsaRoleArn: "REPLACED_BY_CD_FROM_TERRAFORM_OUTPUT_document_service_irsa_role_arn"
+
+services:
+  api-gateway: { replicas: 3 }
+  claim-service: { replicas: 3 }
+  user-service: { replicas: 3 }
+  document-service: { replicas: 2, serviceAccountName: "document-service" }
+  ai-review-service: { replicas: 2 }
+  notification-service: { replicas: 2 }
+  audit-service: { replicas: 2 }
+  frontend: { replicas: 3 }
